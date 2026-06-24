@@ -1,6 +1,5 @@
 import os
 import pytest
-from unittest.mock import patch
 
 
 def test_missing_pinecone_key_raises(monkeypatch):
@@ -28,5 +27,8 @@ def test_app_created_with_valid_env(monkeypatch):
     import backend.main as m
     importlib.reload(m)
     assert m.app is not None
-    routes = [r.path for r in m.app.routes]
-    assert "/api/rag/stream" in routes
+    from fastapi.testclient import TestClient
+    client = TestClient(m.app, raise_server_exceptions=False)
+    # Route exists: returns 403 (wrong key), not 404
+    resp = client.post("/api/rag/stream", json={"query": "test"}, headers={"X-API-Key": "wrong"})
+    assert resp.status_code == 403

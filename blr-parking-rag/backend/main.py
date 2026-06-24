@@ -54,10 +54,7 @@ app.add_middleware(RequestIdMiddleware)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# Directly extend app routes so that r.path is accessible for all routes
-# (FastAPI 0.137+ wraps include_router in _IncludedRouter which lacks .path)
-for _route in rag.router.routes:
-    app.router.routes.append(_route)
+app.include_router(rag.router)
 
 
 @app.get("/api/health")
