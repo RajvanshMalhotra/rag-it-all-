@@ -3,12 +3,15 @@ import base64
 import datetime
 import hashlib
 import json
+import logging
 import os
 import threading
 import time
 from typing import Callable
 
 import requests
+
+_log = logging.getLogger(__name__)
 
 REPO        = os.environ.get("GITHUB_REPO", "RajvanshMalhotra/unicorn")
 MEMORY_PATH = "outputs/rag_memory.json"
@@ -62,14 +65,14 @@ def _load_fresh() -> tuple[dict, str | None]:
         mem = json.loads(base64.b64decode(data["content"]).decode("utf-8"))
         return mem, data["sha"]
     except Exception as exc:
-        print(f"[memory] load failed: {exc}")
+        _log.warning("load failed", extra={"error": str(exc)})
         return _empty_memory(), None
 
 
 def _save_raw(mem: dict, sha: str | None) -> bool:
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
-        print("[memory] GITHUB_TOKEN not set — skipping save")
+        _log.warning("GITHUB_TOKEN not set — skipping save")
         return False
     try:
         content = base64.b64encode(json.dumps(mem, indent=2).encode()).decode()
@@ -83,7 +86,7 @@ def _save_raw(mem: dict, sha: str | None) -> bool:
         resp.raise_for_status()
         return True
     except Exception as exc:
-        print(f"[memory] save failed: {exc}")
+        _log.warning("save failed", extra={"error": str(exc)})
         return False
 
 
@@ -153,9 +156,9 @@ def distill_lesson_async(recent_rejects: list[dict], hf_token: str) -> None:
             mem["lessons"] = mem["lessons"][-20:]
 
         _write_memory(_add_lesson)
-        print(f"[memory] new lesson: {lesson}")
+        _log.info("new lesson distilled", extra={"lesson": lesson})
     except Exception as exc:
-        print(f"[memory] distill_lesson_async error: {exc}")
+        _log.warning("distill_lesson_async error", extra={"error": str(exc)})
 
 
 def _write_memory(modifier: Callable[[dict], None]) -> None:
