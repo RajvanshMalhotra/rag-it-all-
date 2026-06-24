@@ -72,10 +72,14 @@ def test_pinecone_retrieve_no_api_key_raises(monkeypatch):
 def test_get_waypoint_thresholds_no_csv(tmp_path, monkeypatch):
     import backend.routers.rag as rag_module
     monkeypatch.setattr(rag_module, "_waypoint_thresholds_cache", None)
-    # Point to a path that doesn't exist
+    # Point to a path that doesn't exist — configure the full chained mock so
+    # Path(__file__).parent.parent.parent / "outputs" / "cluster_stats.csv"
+    # returns an object whose .exists() is False.
     with patch("backend.routers.rag.Path") as MockPath:
-        instance = MockPath.return_value
-        instance.exists.return_value = False
+        nonexistent = MagicMock()
+        nonexistent.exists.return_value = False
+        # Any Path(x).parent... / ... chain should land on nonexistent
+        MockPath.return_value.parent.parent.parent.__truediv__.return_value.__truediv__.return_value = nonexistent
         # Reset cache
         rag_module._waypoint_thresholds_cache = None
         result = rag_module._get_waypoint_thresholds()

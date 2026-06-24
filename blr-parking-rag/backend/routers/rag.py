@@ -96,7 +96,7 @@ def _get_waypoint_thresholds() -> tuple[int, int]:
     global _waypoint_thresholds_cache
     if _waypoint_thresholds_cache is not None:
         return _waypoint_thresholds_cache
-    stats_path = Path("outputs/cluster_stats.csv")
+    stats_path = Path(__file__).parent.parent.parent / "outputs" / "cluster_stats.csv"
     if not stats_path.exists():
         _waypoint_thresholds_cache = (0, 0)
         return _waypoint_thresholds_cache
@@ -111,7 +111,7 @@ def _get_waypoint_thresholds() -> tuple[int, int]:
 
 def _load_profiles_from_csv() -> list[dict]:
     """Load cluster profiles sorted by total_violations desc — used for waypoint padding."""
-    stats_path = Path("outputs/cluster_stats.csv")
+    stats_path = Path(__file__).parent.parent.parent / "outputs" / "cluster_stats.csv"
     if not stats_path.exists():
         return []
     import pandas as pd
