@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import pickle
 import re
@@ -9,13 +10,16 @@ import urllib.error
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from backend.middleware.auth import verify_api_key
+from backend.middleware.rate_limit import limiter
 from pydantic import BaseModel, Field
 from typing import Literal
 from pipeline.stage6_rag import TFIDF_PATH, QDRANT_DIR, FAISS_DIR, GEN_MODEL, AVAILABLE_MODELS
 import backend.github_memory as _mem
+
+_log = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/rag",
@@ -649,7 +653,7 @@ def _stream_events(query: str, k: int, token: str | None,
                 full_answer += delta
                 yield f"data: {json.dumps({'type': 'token', 'data': delta})}\n\n"
     except Exception as stream_err:
-        print(f"[RAG] stream error: {stream_err}")
+        _log.warning("stream error", extra={"error": str(stream_err)})
 
     # ── Stage 4: LLM Jury ─────────────────────────────────────────────────────
     jury_result: dict = {"verdict": "PASS", "jurors": [], "tally": "skipped"}
@@ -703,7 +707,8 @@ def list_models():
 
 
 @router.post("/stream")
-def rag_stream(req: RAGRequest):
+@limiter.limit("10/minute")
+def rag_stream(request: Request, req: RAGRequest):
     """SSE stream: sends retrieved docs immediately, then LLM tokens as they arrive."""
     token = req.hf_token or os.environ.get("HF_TOKEN") or None
     model = req.model if req.model in AVAILABLE_MODELS else GEN_MODEL
@@ -715,7 +720,8 @@ def rag_stream(req: RAGRequest):
 
 
 @router.post("/query")
-def rag_query(req: RAGRequest):
+@limiter.limit("10/minute")
+def rag_query(request: Request, req: RAGRequest):
     """Non-streaming fallback — returns full response at once."""
     token = req.hf_token or os.environ.get("HF_TOKEN") or None
     docs = _fast_retrieve(req.query, req.k, token, req.weekday, req.hour)
@@ -744,7 +750,8 @@ def cache_stats():
 
 
 @router.post("/feedback")
-def rag_feedback(req: FeedbackRequest):
+@limiter.limit("30/minute")
+def rag_feedback(request: Request, req: FeedbackRequest):
     """Log accept/reject signal — updates GitHub-backed RLHF memory and busts cache."""
     try:
         _mem.record_feedback(
@@ -752,7 +759,7 @@ def rag_feedback(req: FeedbackRequest):
             req.reason, req.detail, req.chunks,
         )
     except Exception as exc:
-        print(f"[rag/feedback] error: {exc}")
+        _log.warning("feedback error", extra={"error": str(exc)})
     # Evict any cached entry for this query so next run picks up updated memory
     with _cache_lock:
         to_del = [k for k in _query_cache if k.startswith(req.query.lower().strip() + "|")]
