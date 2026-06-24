@@ -1,0 +1,7 @@
+outputs/pipeline/
+outputs/*.csv
+__pycache__/
+*.pyc
+.env
+*.faiss
+*.pkl
