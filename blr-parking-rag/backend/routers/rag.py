@@ -9,14 +9,19 @@ import urllib.error
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
+from backend.middleware.auth import verify_api_key
 from pydantic import BaseModel, Field
 from typing import Literal
 from pipeline.stage6_rag import TFIDF_PATH, QDRANT_DIR, FAISS_DIR, GEN_MODEL, AVAILABLE_MODELS
 import backend.github_memory as _mem
 
-router = APIRouter(prefix="/api/rag", tags=["rag"])
+router = APIRouter(
+    prefix="/api/rag",
+    tags=["rag"],
+    dependencies=[Depends(verify_api_key)],
+)
 
 # ── Query-response cache ────────────────────────────────────────────────────────
 _query_cache: dict[str, dict] = {}
